@@ -23,6 +23,10 @@ export function createDataSource(): DataSource {
     database: env.DB_DATABASE,
     logging: env.DB_ECHO,
     timezone: 'Z',
+    extra: {
+      connectionLimit: env.DB_POOL_SIZE,
+      allowPublicKeyRetrieval: env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL,
+    },
     entities: [
       UserEntity,
       UserRoleEntity,

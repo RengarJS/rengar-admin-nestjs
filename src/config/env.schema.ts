@@ -17,6 +17,7 @@ export const envSchema = z.object({
   DB_DATABASE: z.string().min(1),
   DB_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(5),
   DB_ECHO: booleanFromEnv.default(false),
+  DB_ALLOW_PUBLIC_KEY_RETRIEVAL: booleanFromEnv.default(true),
 
   TOKEN_SECRET_KEY: z.string().min(1),
   TOKEN_ALGORITHM: z.string().default('HS256'),

@@ -20,6 +20,9 @@ import type { EnvConfig } from '../config/env.schema.js';
         timezone: 'Z',
         extra: {
           connectionLimit: configService.get('DB_POOL_SIZE', { infer: true }),
+          allowPublicKeyRetrieval: configService.get('DB_ALLOW_PUBLIC_KEY_RETRIEVAL', {
+            infer: true,
+          }),
         },
       }),
     }),
