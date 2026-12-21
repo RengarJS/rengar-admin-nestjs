@@ -1,0 +1,81 @@
+# Rengar Admin NestJS 后台管理系统
+
+基于 NestJS 12、TypeORM（MySQL）与 Redis 构建的现代化后台管理系统，1:1 完整还原 [rengar-admin-python](../rengar-admin-python) 的全部接口、参数、鉴权逻辑、Redis 缓存键及 MySQL 表结构，可直接无缝连接同一份 MySQL 数据库与 Redis 服务。
+
+## 技术栈
+
+- **框架**: NestJS 12 (TypeScript / ESM)
+- **数据库**: MySQL 8.0 + TypeORM (`@nestjs/typeorm` + `mysql2`)
+- **缓存**: Redis (`ioredis`)
+- **参数校验**: Zod 4 + `StandardSchemaValidationPipe`（支持 camelCase 与 snake_case 入参）
+- **认证鉴权**: JWT (`@nestjs/jwt`) + Redis Token 白名单与权限缓存 + Bcrypt (`bcryptjs`)
+- **接口文档**: Swagger (`@nestjs/swagger`, `/docs`)
+- **测试与检查**: Vitest + Supertest + Oxlint
+
+## 环境配置
+
+沿用 Python 项目的环境配置方式，支持 `dev`、`test`、`prod` 三种环境，默认监听 `127.0.0.1:8000`：
+
+```bash
+cp env/.env.example env/.env.dev
+# 按实际情况修改 env/.env.dev 中的 MySQL / Redis / JWT 配置
+```
+
+## 常用命令
+
+```bash
+# 安装依赖
+pnpm install
+
+# 数据库迁移（首次使用空库时执行；复用 Python 已有库时无需重复建表）
+env=dev pnpm run migration:run
+
+# 初始化默认管理员账户（用户名: admin, 密码: admin2025）
+env=dev pnpm run sync:user
+
+# 同步所有路由权限到 permissions 表
+env=dev pnpm run sync:permission
+
+# 启动开发服务器（env=dev，默认 http://127.0.0.1:8000）
+pnpm run dev
+
+# 构建并启动生产服务
+pnpm run build
+pnpm run start:prod
+
+# 单元测试 / E2E 契约测试 / Lint
+pnpm test
+pnpm run test:e2e
+pnpm run lint
+```
+
+## 接口文档
+
+启动服务后访问：
+- Swagger UI: `http://127.0.0.1:8000/docs`
+
+## 项目目录结构
+
+```text
+rengar-admin-nestjs/
+├── env/
+│   └── .env.example                 # 环境变量模板（与 Python 变量名一致）
+├── src/
+│   ├── common/                      # 常量、枚举转换器、装饰器、异常过滤器、校验管道、工具类
+│   ├── config/                      # 多环境配置加载与 Zod 校验
+│   ├── database/                    # BaseEntity、TypeORM 模块、DataSource 与 Migration
+│   ├── redis/                       # Redis 连接与封装
+│   ├── modules/                     # 按业务领域划分的功能模块
+│   │   ├── auth/                    # 登录、详情、登出、改密、JWT/RBAC 全局守卫
+│   │   ├── captcha/                 # 图形验证码生成与校验
+│   │   ├── user/                    # 用户管理
+│   │   ├── role/                    # 角色管理与菜单配置
+│   │   ├── menu/                    # 菜单/按钮树与自动编码
+│   │   └── permission/              # 接口权限管理
+│   ├── scripts/                     # CLI 脚本（sync-user、sync-permission）
+│   ├── app.module.ts                # 根模块
+│   ├── app.setup.ts                 # CORS / Swagger / 生命周期装配
+│   └── main.ts                      # 启动入口
+└── test/
+    └── app.e2e-spec.ts              # 全量接口契约 E2E 测试
+```
