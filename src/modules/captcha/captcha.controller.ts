@@ -15,7 +15,7 @@ export class CaptchaController {
   @Public()
   @Post('generate')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '生成验证码' })
+  @ApiOperation({ summary: '生成滑块拼图验证码' })
   generateCaptcha() {
     return this.captchaService.generateCaptchaResponse();
   }
@@ -23,10 +23,10 @@ export class CaptchaController {
   @Public()
   @Post('verify')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '验证验证码' })
+  @ApiOperation({ summary: '校验滑块拼图验证码' })
   verifyCaptcha(
     @Body({ schema: captchaVerifySchema }) data: CaptchaVerifyRequest,
   ) {
-    return this.captchaService.verifyCaptcha(data.captchaId, data.captchaCode);
+    return this.captchaService.verifyCaptcha(data);
   }
 }

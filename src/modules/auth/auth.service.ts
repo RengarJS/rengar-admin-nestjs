@@ -69,10 +69,10 @@ export class AuthService {
 
   async login(data: AuthLoginRequest): Promise<ApiResponse<AuthLoginResponse>> {
     try {
-      await this.captchaService.verifyCaptcha(data.captchaId, data.captchaCode);
+      await this.captchaService.consumeCaptchaToken(data.captchaToken);
     } catch (error) {
       if (error instanceof HttpException) {
-        throw new BadRequestException('验证码错误');
+        throw new BadRequestException('验证码已失效，请重新验证');
       }
       throw error;
     }

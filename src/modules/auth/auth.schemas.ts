@@ -3,8 +3,7 @@ import { z } from 'zod';
 export const authLoginSchema = z.object({
   username: z.string().min(3).max(20),
   password: z.string().min(6).max(24),
-  captchaId: z.string().min(1),
-  captchaCode: z.string().min(1),
+  captchaToken: z.string().min(1),
 });
 
 export type AuthLoginRequest = z.infer<typeof authLoginSchema>;

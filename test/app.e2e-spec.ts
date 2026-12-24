@@ -303,23 +303,44 @@ describe('API Contract (e2e)', () => {
     });
   });
 
-  it('completes captcha -> login (snake_case & camelCase) -> detail -> user/list/page -> logout flow', async () => {
-    // 1. Generate captcha
+  it('completes slider captcha -> verify -> login (snake_case & camelCase) -> detail -> user/list/page -> logout flow', async () => {
+    // 1. Generate slider captcha
     const captchaRes = await request(app.getHttpServer())
       .post('/captcha/generate')
       .expect(200);
     expect(captchaRes.body.code).toBe('000000');
     const captchaId = captchaRes.body.data.captchaId as string;
-    const captchaCode = redisStore.get(`captcha:${captchaId}`)!;
+    expect(captchaRes.body.data.backgroundImage).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    expect(captchaRes.body.data.puzzleImage).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    const stored = JSON.parse(redisStore.get(`captcha:${captchaId}`)!) as {
+      x: number;
+      y: number;
+    };
 
-    // 2. Login using snake_case aliases (verifying Pydantic populate_by_name compatibility)
+    // 2. Verify slider position to obtain one-time captchaToken
+    const verifyRes = await request(app.getHttpServer())
+      .post('/captcha/verify')
+      .send({
+        captcha_id: captchaId,
+        x: stored.x,
+        duration: 600,
+      })
+      .expect(200);
+    expect(verifyRes.body.code).toBe('000000');
+    const captchaToken = verifyRes.body.data.captchaToken as string;
+    expect(captchaToken).toHaveLength(32);
+
+    // 3. Login using snake_case alias (verifying Pydantic populate_by_name compatibility)
     const loginRes = await request(app.getHttpServer())
       .post('/auth/login')
       .send({
         username: 'admin',
         password: 'admin2025',
-        captcha_id: captchaId,
-        captcha_code: captchaCode,
+        captcha_token: captchaToken,
       })
       .expect(200);
 
@@ -327,7 +348,17 @@ describe('API Contract (e2e)', () => {
     const token = loginRes.body.data.token as string;
     expect(typeof token).toBe('string');
 
-    // 3. Auth detail returns user info + enabled menu codes
+    // Reusing captchaToken must fail
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        username: 'admin',
+        password: 'admin2025',
+        captchaToken,
+      })
+      .expect(400);
+
+    // 4. Auth detail returns user info + enabled menu codes
     const detailRes = await request(app.getHttpServer())
       .post('/auth/detail')
       .set('Authorization', `Bearer ${token}`)
@@ -343,7 +374,7 @@ describe('API Contract (e2e)', () => {
       },
     });
 
-    // 4. Protected route /user/list/page works for super admin and strips password
+    // 5. Protected route /user/list/page works for super admin and strips password
     const usersRes = await request(app.getHttpServer())
       .post('/user/list/page')
       .set('Authorization', `Bearer ${token}`)
@@ -355,7 +386,7 @@ describe('API Contract (e2e)', () => {
     expect(usersRes.body.data.records[0]).not.toHaveProperty('password');
     expect(usersRes.body.data.records[0].username).toBe('admin');
 
-    // 5. Logout invalidates token
+    // 6. Logout invalidates token
     await request(app.getHttpServer())
       .post('/auth/logout')
       .set('Authorization', `Bearer ${token}`)
@@ -372,15 +403,22 @@ describe('API Contract (e2e)', () => {
       .post('/captcha/generate')
       .expect(200);
     const captchaId = captchaRes.body.data.captchaId as string;
-    const captchaCode = redisStore.get(`captcha:${captchaId}`)!;
+    const stored = JSON.parse(redisStore.get(`captcha:${captchaId}`)!) as {
+      x: number;
+    };
+
+    const verifyRes = await request(app.getHttpServer())
+      .post('/captcha/verify')
+      .send({ captchaId, x: stored.x })
+      .expect(200);
+    const captchaToken = verifyRes.body.data.captchaToken as string;
 
     const loginRes = await request(app.getHttpServer())
       .post('/auth/login')
       .send({
         username: 'guest',
         password: 'admin2025',
-        captchaId,
-        captchaCode,
+        captchaToken,
       })
       .expect(200);
 
