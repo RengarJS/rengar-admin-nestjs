@@ -19,7 +19,7 @@
     "migration:run": "pnpm build && node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
     "migration:revert": "pnpm build && node ./node_modules/typeorm/cli.js migration:revert -d dist/database/data-source.js",
     "sync:user": "pnpm build && node dist/scripts/sync-user.js",
-    "sync:permission": "pnpm build && node dist/scripts/sync-permission.js",
+    "sync:data": "pnpm build && node dist/scripts/sync-data.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

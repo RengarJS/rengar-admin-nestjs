@@ -27,14 +27,14 @@ cp env/.env.example env/.env.dev
 # 安装依赖
 pnpm install
 
-# 数据库迁移（首次使用空库时执行；复用 Python 已有库时无需重复建表）
+# 同步初始化 SQL 数据（执行 sql/rengar_admin.sql，包含建表与菜单、权限、角色、管理员等初始数据；会重建表，建议空库执行）
+env=dev pnpm run sync:data
+
+# 数据库迁移（首次使用空库且未执行 sync:data 时执行；复用已有库时无需重复建表）
 env=dev pnpm run migration:run
 
-# 初始化默认管理员账户（用户名: admin, 密码: admin2025）
+# （可选）单独初始化默认管理员账户（用户名: admin, 密码: admin2025）
 env=dev pnpm run sync:user
-
-# 同步所有路由权限到 permissions 表
-env=dev pnpm run sync:permission
 
 # 启动开发服务器（env=dev，默认 http://127.0.0.1:8000）
 pnpm run dev
@@ -60,6 +60,8 @@ pnpm run lint
 rengar-admin-nestjs/
 ├── env/
 │   └── .env.example                 # 环境变量模板（与 Python 变量名一致）
+├── sql/
+│   └── rengar_admin.sql             # 初始化 SQL（建表与基础数据）
 ├── src/
 │   ├── common/                      # 常量、枚举转换器、装饰器、异常过滤器、校验管道、工具类
 │   ├── config/                      # 多环境配置加载与 Zod 校验
@@ -72,7 +74,7 @@ rengar-admin-nestjs/
 │   │   ├── role/                    # 角色管理与菜单配置
 │   │   ├── menu/                    # 菜单/按钮树与自动编码
 │   │   └── permission/              # 接口权限管理
-│   ├── scripts/                     # CLI 脚本（sync-user、sync-permission）
+│   ├── scripts/                     # CLI 脚本（sync-data、sync-user）
 │   ├── app.module.ts                # 根模块
 │   ├── app.setup.ts                 # CORS / Swagger / 生命周期装配
 │   └── main.ts                      # 启动入口
