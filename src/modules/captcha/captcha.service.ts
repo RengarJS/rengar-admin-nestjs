@@ -76,14 +76,12 @@ export class CaptchaService {
   async verifyCaptcha(
     data: CaptchaVerifyRequest,
   ): Promise<ApiResponse<CaptchaVerifyResponse>> {
+    // Atomically read and delete to prevent concurrent replay and X-coordinate brute-force
     const redisKey = `${CAPTCHA_KEY_PREFIX}${data.captchaId}`;
-    const raw = await this.redisService.get(redisKey);
+    const raw = await this.redisService.getDel(redisKey);
     if (!raw) {
       throw new BadRequestException('验证码已过期或不存在');
     }
-
-    // Consume immediately regardless of outcome to prevent X-coordinate brute-force
-    await this.redisService.delete(redisKey);
 
     let stored: StoredSliderCaptcha;
     try {
@@ -121,12 +119,11 @@ export class CaptchaService {
 
   async consumeCaptchaToken(captchaToken: string): Promise<boolean> {
     const tokenKey = `${CAPTCHA_TOKEN_KEY_PREFIX}${captchaToken}`;
-    const stored = await this.redisService.get(tokenKey);
+    const stored = await this.redisService.getDel(tokenKey);
     if (!stored) {
       throw new BadRequestException('验证码已失效，请重新验证');
     }
 
-    await this.redisService.delete(tokenKey);
     return true;
   }
 }

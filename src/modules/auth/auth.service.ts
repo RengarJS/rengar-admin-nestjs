@@ -16,7 +16,6 @@ import {
   type ApiResponse,
   ResponseUtil,
 } from '../../common/utils/response.util.js';
-import { RedisService } from '../../redis/redis.service.js';
 import { CaptchaService } from '../captcha/captcha.service.js';
 import { MenuEntity } from '../menu/entities/menu.entity.js';
 import { RoleMenuEntity } from '../role/entities/role-menu.entity.js';
@@ -51,7 +50,6 @@ export class AuthService {
     private readonly menuRepo: Repository<MenuEntity>,
     private readonly captchaService: CaptchaService,
     private readonly tokenService: TokenService,
-    private readonly redisService: RedisService,
   ) {}
 
   async verifyUser(
@@ -170,7 +168,6 @@ export class AuthService {
     await this.userRepo.update({ id: user.id }, { password: hashedPassword });
 
     await this.tokenService.invalidateTokens(user.id);
-    await this.redisService.delete(`user_detail:${user.id}`);
 
     return ResponseUtil.success(true);
   }

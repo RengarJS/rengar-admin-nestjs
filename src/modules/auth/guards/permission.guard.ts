@@ -12,7 +12,6 @@ import { In, Repository } from 'typeorm';
 import { StatusEnum } from '../../../common/constants/status.enum.js';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator.js';
 import { SKIP_PERMISSION_KEY } from '../../../common/decorators/skip-permission.decorator.js';
-import { RedisService } from '../../../redis/redis.service.js';
 import { MenuEntity } from '../../menu/entities/menu.entity.js';
 import { PermissionEntity } from '../../permission/entities/permission.entity.js';
 import { RoleMenuEntity } from '../../role/entities/role-menu.entity.js';
@@ -20,13 +19,10 @@ import { RoleEntity } from '../../role/entities/role.entity.js';
 import { UserRoleEntity } from '../../user/entities/user-role.entity.js';
 import type { CurrentUserInfo } from '../auth.types.js';
 
-const PERMISSION_CACHE_TTL_SECONDS = 300;
-
 @Injectable()
 export class PermissionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly redisService: RedisService,
     @InjectRepository(UserRoleEntity)
     private readonly userRoleRepo: Repository<UserRoleEntity>,
     @InjectRepository(RoleEntity)
@@ -69,15 +65,6 @@ export class PermissionGuard implements CanActivate {
       return true;
     }
 
-    const cacheKey = `user_permission:${currentUser.id}:${routePath}`;
-    const cachedResult = await this.redisService.get(cacheKey);
-    if (cachedResult === 'allowed') {
-      return true;
-    }
-    if (cachedResult === 'denied') {
-      throw new ForbiddenException('用户无权限访问该功能');
-    }
-
     const userRoles = await this.userRoleRepo.find({
       select: { roleId: true },
       where: { userId: currentUser.id },
@@ -100,20 +87,10 @@ export class PermissionGuard implements CanActivate {
     }
 
     if (permission.status === StatusEnum.DISABLED) {
-      await this.redisService.set(
-        cacheKey,
-        'denied',
-        PERMISSION_CACHE_TTL_SECONDS,
-      );
       throw new ForbiddenException('该功能已被禁用');
     }
 
     if (roleIds.length === 0) {
-      await this.redisService.set(
-        cacheKey,
-        'denied',
-        PERMISSION_CACHE_TTL_SECONDS,
-      );
       throw new ForbiddenException('用户未分配角色，无权限访问');
     }
 
@@ -124,11 +101,6 @@ export class PermissionGuard implements CanActivate {
     const menuIds = roleMenus.map((rm) => rm.menuId);
 
     if (menuIds.length === 0) {
-      await this.redisService.set(
-        cacheKey,
-        'denied',
-        PERMISSION_CACHE_TTL_SECONDS,
-      );
       throw new ForbiddenException('用户角色未分配菜单权限');
     }
 
@@ -141,19 +113,9 @@ export class PermissionGuard implements CanActivate {
     });
 
     if (menusWithPermission.length === 0) {
-      await this.redisService.set(
-        cacheKey,
-        'denied',
-        PERMISSION_CACHE_TTL_SECONDS,
-      );
       throw new ForbiddenException('用户无权限访问该功能');
     }
 
-    await this.redisService.set(
-      cacheKey,
-      'allowed',
-      PERMISSION_CACHE_TTL_SECONDS,
-    );
     return true;
   }
 

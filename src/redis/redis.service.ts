@@ -71,7 +71,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Redis SET failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
       );
-      return false;
+      throw error;
     }
   }
 
@@ -82,7 +82,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Redis GET failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
       );
-      return null;
+      throw error;
+    }
+  }
+
+  async getDel(key: string): Promise<string | null> {
+    try {
+      return await this.client.getdel(key);
+    } catch (error) {
+      this.logger.error(
+        `Redis GETDEL failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw error;
     }
   }
 
@@ -95,7 +106,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Redis DELETE failed: keys=${keys.join(',')}, error=${error instanceof Error ? error.message : String(error)}`,
       );
-      return false;
+      throw error;
     }
   }
 
@@ -107,31 +118,46 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Redis EXISTS failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
       );
-      return false;
+      throw error;
     }
   }
 
-  async keys(pattern: string): Promise<string[]> {
+  async sadd(
+    key: string,
+    values: string[],
+    expireSeconds?: number,
+  ): Promise<number> {
+    if (values.length === 0) return 0;
     try {
-      const result: string[] = [];
-      let cursor = '0';
-      do {
-        const [nextCursor, batch] = await this.client.scan(
-          cursor,
-          'MATCH',
-          pattern,
-          'COUNT',
-          100,
-        );
-        cursor = nextCursor;
-        result.push(...batch);
-      } while (cursor !== '0');
-      return result;
+      if (expireSeconds !== undefined && expireSeconds > 0) {
+        const results = await this.client
+          .pipeline()
+          .sadd(key, ...values)
+          .expire(key, expireSeconds)
+          .exec();
+        const saddResult = results?.[0];
+        if (saddResult?.[0]) {
+          throw saddResult[0];
+        }
+        return Number(saddResult?.[1] ?? 0);
+      }
+      return await this.client.sadd(key, ...values);
     } catch (error) {
       this.logger.error(
-        `Redis KEYS/SCAN failed: pattern=${pattern}, error=${error instanceof Error ? error.message : String(error)}`,
+        `Redis SADD failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
       );
-      return [];
+      throw error;
+    }
+  }
+
+  async smembers(key: string): Promise<string[]> {
+    try {
+      return await this.client.smembers(key);
+    } catch (error) {
+      this.logger.error(
+        `Redis SMEMBERS failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw error;
     }
   }
 

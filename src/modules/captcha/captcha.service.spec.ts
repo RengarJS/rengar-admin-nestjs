@@ -14,7 +14,7 @@ import { CaptchaService } from './captcha.service.js';
 describe('CaptchaService (slider puzzle)', () => {
   let service: CaptchaService;
   let store: Map<string, string>;
-  let redisMock: Pick<RedisService, 'set' | 'get' | 'delete'>;
+  let redisMock: Pick<RedisService, 'set' | 'getDel'>;
 
   beforeEach(() => {
     store = new Map();
@@ -23,13 +23,10 @@ describe('CaptchaService (slider puzzle)', () => {
         store.set(key, value);
         return true;
       }),
-      get: vi.fn(async (key: string) => store.get(key) ?? null),
-      delete: vi.fn(async (...keys: string[]) => {
-        let deleted = false;
-        for (const k of keys) {
-          deleted = store.delete(k) || deleted;
-        }
-        return deleted;
+      getDel: vi.fn(async (key: string) => {
+        const value = store.get(key) ?? null;
+        store.delete(key);
+        return value;
       }),
     };
     service = new CaptchaService(redisMock as unknown as RedisService);

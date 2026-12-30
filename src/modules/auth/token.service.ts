@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
@@ -5,7 +6,9 @@ import type { EnvConfig } from '../../config/env.schema.js';
 import { RedisService } from '../../redis/redis.service.js';
 import type { TokenPayload } from './auth.types.js';
 
-const TOKEN_VERIFICATION_TTL_SECONDS = 300;
+const VALID_TOKEN_KEY_PREFIX = 'valid_token:';
+const USER_TOKENS_KEY_PREFIX = 'user_tokens:';
+
 type JwtAlgorithm = NonNullable<JwtSignOptions['algorithm']>;
 
 @Injectable()
@@ -28,12 +31,22 @@ export class TokenService {
     });
   }
 
+  private validTokenKey(userId: number, jti: string): string {
+    return `${VALID_TOKEN_KEY_PREFIX}${userId}:${jti}`;
+  }
+
+  private userTokensKey(userId: number): string {
+    return `${USER_TOKENS_KEY_PREFIX}${userId}`;
+  }
+
   async createToken(user: { id: number; username: string }): Promise<string> {
-    const expireSeconds = this.expireMinutes * 60;
+    const jti = randomBytes(16).toString('hex');
+    const expireSeconds = Math.max(1, this.expireMinutes * 60);
     const token = await this.jwtService.signAsync(
       {
         sub: user.username,
         id: user.id,
+        jti,
       },
       {
         secret: this.secretKey,
@@ -43,109 +56,59 @@ export class TokenService {
     );
 
     await this.redisService.set(
-      `valid_token:${user.id}:${token}`,
+      this.validTokenKey(user.id, jti),
       '1',
+      expireSeconds,
+    );
+    await this.redisService.sadd(
+      this.userTokensKey(user.id),
+      [jti],
       expireSeconds,
     );
     return token;
   }
 
   async verifyToken(token: string): Promise<TokenPayload | null> {
-    const cacheKey = `token_verification:${token}`;
-    const cached = await this.redisService.get(cacheKey);
-    if (cached !== null) {
-      try {
-        const parsed = JSON.parse(cached) as {
-          id?: number;
-          username?: string;
-        } | null;
-        if (parsed === null) {
-          return null;
-        }
-        if (
-          typeof parsed.id === 'number' &&
-          typeof parsed.username === 'string'
-        ) {
-          return { id: parsed.id, username: parsed.username };
-        }
-      } catch {
-        // Ignore malformed cache and continue verification
-      }
-    }
-
+    let payload: { id?: unknown; sub?: unknown; jti?: unknown };
     try {
-      const payload = await this.jwtService.verifyAsync<{
+      payload = await this.jwtService.verifyAsync<{
         id?: unknown;
         sub?: unknown;
+        jti?: unknown;
       }>(token, {
         secret: this.secretKey,
         algorithms: [this.algorithm],
       });
-
-      const id = typeof payload.id === 'number' ? payload.id : null;
-      const username = typeof payload.sub === 'string' ? payload.sub : null;
-
-      if (id === null || username === null) {
-        await this.redisService.set(
-          cacheKey,
-          JSON.stringify(null),
-          TOKEN_VERIFICATION_TTL_SECONDS,
-        );
-        return null;
-      }
-
-      const isValid = await this.redisService.exists(
-        `valid_token:${id}:${token}`,
-      );
-      if (!isValid) {
-        await this.redisService.set(
-          cacheKey,
-          JSON.stringify(null),
-          TOKEN_VERIFICATION_TTL_SECONDS,
-        );
-        return null;
-      }
-
-      const tokenPayload: TokenPayload = { id, username };
-      await this.redisService.set(
-        cacheKey,
-        JSON.stringify(tokenPayload),
-        TOKEN_VERIFICATION_TTL_SECONDS,
-      );
-      return tokenPayload;
     } catch {
-      await this.redisService.set(
-        cacheKey,
-        JSON.stringify(null),
-        TOKEN_VERIFICATION_TTL_SECONDS,
-      );
       return null;
     }
+
+    const id = typeof payload.id === 'number' ? payload.id : null;
+    const username = typeof payload.sub === 'string' ? payload.sub : null;
+    const jti =
+      typeof payload.jti === 'string' && payload.jti.length > 0
+        ? payload.jti
+        : null;
+
+    if (id === null || username === null || jti === null) {
+      return null;
+    }
+
+    const isValid = await this.redisService.exists(this.validTokenKey(id, jti));
+    if (!isValid) {
+      return null;
+    }
+
+    return { id, username };
   }
 
   async invalidateTokens(userId: number): Promise<boolean> {
-    try {
-      const pattern = `valid_token:${userId}:*`;
-      const tokenKeys = await this.redisService.keys(pattern);
-      if (tokenKeys.length > 0) {
-        await this.redisService.delete(...tokenKeys);
+    const userTokensKey = this.userTokensKey(userId);
+    const jtis = await this.redisService.smembers(userTokensKey);
+    const keysToDelete = jtis.map((jti) => this.validTokenKey(userId, jti));
+    keysToDelete.push(userTokensKey);
 
-        const cacheKeys: string[] = [];
-        for (const key of tokenKeys) {
-          const firstColon = key.indexOf(':');
-          const secondColon = key.indexOf(':', firstColon + 1);
-          if (secondColon !== -1) {
-            const token = key.slice(secondColon + 1);
-            cacheKeys.push(`token_verification:${token}`, `user_info:${token}`);
-          }
-        }
-        if (cacheKeys.length > 0) {
-          await this.redisService.delete(...cacheKeys);
-        }
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    await this.redisService.delete(...keysToDelete);
+    return true;
   }
 }

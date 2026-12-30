@@ -47,24 +47,36 @@ describe('API Contract (e2e)', () => {
     redisStore = new Map();
     adminPasswordHash = await getPasswordHash('admin2025');
 
+    const redisSetStore = new Map<string, Set<string>>();
+
     const fakeRedis = {
       set: vi.fn(async (key: string, value: string) => {
         redisStore.set(key, value);
         return true;
       }),
       get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
+      getDel: vi.fn(async (key: string) => {
+        const value = redisStore.get(key) ?? null;
+        redisStore.delete(key);
+        return value;
+      }),
       delete: vi.fn(async (...keys: string[]) => {
         let deleted = false;
         for (const k of keys) {
-          deleted = redisStore.delete(k) || deleted;
+          deleted = redisStore.delete(k) || redisSetStore.delete(k) || deleted;
         }
         return deleted;
       }),
       exists: vi.fn(async (key: string) => redisStore.has(key)),
-      keys: vi.fn(async (pattern: string) => {
-        const regex = new RegExp(`^${pattern.replace(/\*/g, '.*')}$`);
-        return Array.from(redisStore.keys()).filter((k) => regex.test(k));
+      sadd: vi.fn(async (key: string, values: string[]) => {
+        const set = redisSetStore.get(key) ?? new Set<string>();
+        for (const v of values) set.add(v);
+        redisSetStore.set(key, set);
+        return values.length;
       }),
+      smembers: vi.fn(async (key: string) =>
+        Array.from(redisSetStore.get(key) ?? []),
+      ),
       isConnected: vi.fn(async () => true),
     };
 
