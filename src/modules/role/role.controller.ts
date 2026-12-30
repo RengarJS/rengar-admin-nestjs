@@ -6,10 +6,12 @@ import {
 } from '../../common/schemas/base.schema.js';
 import {
   type RoleAddRequest,
+  type RoleConfigApiRequest,
   type RoleConfigMenuRequest,
   type RoleEditRequest,
   type RoleListPageRequest,
   roleAddSchema,
+  roleConfigApiSchema,
   roleConfigMenuSchema,
   roleEditSchema,
   roleListPageSchema,
@@ -57,6 +59,24 @@ export class RoleController {
   @ApiOperation({ summary: '获取角色配置详情' })
   configDetail(@Body({ schema: primaryKeySchema }) data: PrimaryKeyRequest) {
     return this.roleService.configDetail(data.id);
+  }
+
+  @Post('api/config')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '角色配置接口' })
+  configRoleApis(
+    @Body({ schema: roleConfigApiSchema }) data: RoleConfigApiRequest,
+  ) {
+    return this.roleService.configApis(data);
+  }
+
+  @Post('api/config/detail')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '获取角色接口配置详情' })
+  configApisDetail(
+    @Body({ schema: primaryKeySchema }) data: PrimaryKeyRequest,
+  ) {
+    return this.roleService.configApisDetail(data.id);
   }
 
   @Post('detail')

@@ -43,7 +43,6 @@ describe('MenuService', () => {
       status: StatusEnum.ENABLED,
       type: MenuTypeEnum.MENU,
       parentId: 0,
-      permissionId: null,
     });
 
     expect(res).toEqual({ code: '000000', message: 'success', data: true });
@@ -63,7 +62,6 @@ describe('MenuService', () => {
         type: MenuTypeEnum.MENU,
         parentId: 1,
         code: 'menu0002',
-        permissionId: null,
         createdAt: now,
         updatedAt: now,
       },
@@ -75,7 +73,6 @@ describe('MenuService', () => {
         type: MenuTypeEnum.MENU,
         parentId: 0,
         code: 'menu0001',
-        permissionId: null,
         createdAt: now,
         updatedAt: now,
       },

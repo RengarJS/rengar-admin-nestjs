@@ -9,7 +9,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CaptchaModule } from './modules/captcha/captcha.module.js';
 import { MenuModule } from './modules/menu/menu.module.js';
-import { PermissionModule } from './modules/permission/permission.module.js';
+import { ApiModule } from './modules/api/api.module.js';
 import { RoleModule } from './modules/role/role.module.js';
 import { UserModule } from './modules/user/user.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -28,7 +28,7 @@ import { RedisModule } from './redis/redis.module.js';
     UserModule,
     RoleModule,
     MenuModule,
-    PermissionModule,
+    ApiModule,
   ],
   providers: [
     {

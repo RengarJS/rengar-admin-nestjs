@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { DataSource, Repository } from 'typeorm';
 import { StatusEnum } from '../../common/constants/status.enum.js';
+import type { RoleApiEntity } from './entities/role-api.entity.js';
 import type { RoleMenuEntity } from './entities/role-menu.entity.js';
 import type { RoleEntity } from './entities/role.entity.js';
 import { RoleService } from './role.service.js';
@@ -18,6 +19,7 @@ describe('RoleService', () => {
     delete: ReturnType<typeof vi.fn>;
   };
   let roleMenuRepo: { find: ReturnType<typeof vi.fn> };
+  let roleApiRepo: { find: ReturnType<typeof vi.fn> };
   let dataSource: { transaction: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
@@ -32,15 +34,17 @@ describe('RoleService', () => {
       delete: vi.fn(async () => ({ affected: 1 })),
     };
     roleMenuRepo = { find: vi.fn() };
+    roleApiRepo = { find: vi.fn() };
     dataSource = { transaction: vi.fn() };
     service = new RoleService(
       roleRepo as unknown as Repository<RoleEntity>,
       roleMenuRepo as unknown as Repository<RoleMenuEntity>,
+      roleApiRepo as unknown as Repository<RoleApiEntity>,
       dataSource as unknown as DataSource,
     );
   });
 
-  it('protects admin role from edit, delete, and menu config', async () => {
+  it('protects admin role from edit, delete, menu config, and api config', async () => {
     const adminRole = {
       id: 1,
       name: '超级管理员',
@@ -65,6 +69,13 @@ describe('RoleService', () => {
 
     await expect(
       service.configMenu({ id: 1, menuIds: [1, 2] }),
+    ).rejects.toThrow(new BadRequestException('管理员角色禁止修改'));
+
+    await expect(
+      service.configApis({
+        id: 1,
+        apis: [{ method: 'POST', path: '/user/list/page' }],
+      }),
     ).rejects.toThrow(new BadRequestException('管理员角色禁止修改'));
   });
 

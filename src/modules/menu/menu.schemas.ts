@@ -13,7 +13,6 @@ export const menuAddSchema = z.object({
   status: statusEnumSchema.default(StatusEnum.ENABLED),
   type: menuTypeEnumSchema,
   parentId: z.number().int(),
-  permissionId: z.number().int().nullable().optional().default(null),
 });
 
 export type MenuAddRequest = z.infer<typeof menuAddSchema>;
@@ -38,7 +37,6 @@ export interface MenuButtonListResponse {
   type: MenuTypeEnum;
   parentId: number;
   code: string;
-  permissionId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,7 +49,6 @@ export interface MenuTreeResponse {
   type: MenuTypeEnum;
   parentId: number;
   code: string;
-  permissionId: number | null;
   createdAt: Date;
   updatedAt: Date;
   children: MenuTreeResponse[] | null;
@@ -64,7 +61,6 @@ export interface MenuDetailResponse {
   status: StatusEnum;
   type: MenuTypeEnum;
   parentId: number;
-  permissionId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

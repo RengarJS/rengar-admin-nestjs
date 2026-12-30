@@ -2,8 +2,9 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { loadEnvFile } from '../config/env.loader.js';
 import { validateEnv } from '../config/env.schema.js';
+import { ApiEntity } from '../modules/api/entities/api.entity.js';
 import { MenuEntity } from '../modules/menu/entities/menu.entity.js';
-import { PermissionEntity } from '../modules/permission/entities/permission.entity.js';
+import { RoleApiEntity } from '../modules/role/entities/role-api.entity.js';
 import { RoleMenuEntity } from '../modules/role/entities/role-menu.entity.js';
 import { RoleEntity } from '../modules/role/entities/role.entity.js';
 import { UserRoleEntity } from '../modules/user/entities/user-role.entity.js';
@@ -32,8 +33,9 @@ export function createDataSource(): DataSource {
       UserRoleEntity,
       RoleEntity,
       RoleMenuEntity,
+      RoleApiEntity,
       MenuEntity,
-      PermissionEntity,
+      ApiEntity,
     ],
     migrations: [InitialSchema1732721084000],
   });

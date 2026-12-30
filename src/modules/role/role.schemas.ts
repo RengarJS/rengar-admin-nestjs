@@ -32,6 +32,25 @@ export const roleConfigMenuSchema = z.object({
 
 export type RoleConfigMenuRequest = z.infer<typeof roleConfigMenuSchema>;
 
+export const roleApiItemSchema = z.object({
+  method: z
+    .string()
+    .trim()
+    .min(3)
+    .max(16)
+    .transform((v) => v.toUpperCase()),
+  path: z.string().min(1).max(200),
+});
+
+export type RoleApiItem = z.infer<typeof roleApiItemSchema>;
+
+export const roleConfigApiSchema = z.object({
+  id: z.number().int(),
+  apis: z.array(roleApiItemSchema),
+});
+
+export type RoleConfigApiRequest = z.infer<typeof roleConfigApiSchema>;
+
 export interface RoleDetailResponse {
   id: number;
   name: string;

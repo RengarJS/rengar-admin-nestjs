@@ -39,7 +39,4 @@ export class MenuEntity extends BaseEntity {
 
   @Column({ type: 'varchar', length: 50, unique: true, nullable: false })
   code: string;
-
-  @Column({ name: 'permission_id', type: 'int', nullable: true })
-  permissionId: number | null;
 }

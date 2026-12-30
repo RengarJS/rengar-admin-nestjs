@@ -31,7 +31,6 @@ function toMenuDetail(menu: MenuEntity): MenuDetailResponse {
     status: menu.status,
     type: menu.type,
     parentId: menu.parentId,
-    permissionId: menu.permissionId ?? null,
     createdAt: menu.createdAt,
     updatedAt: menu.updatedAt,
   };
@@ -46,7 +45,6 @@ function toMenuButtonItem(menu: MenuEntity): MenuButtonListResponse {
     type: menu.type,
     parentId: menu.parentId,
     code: menu.code,
-    permissionId: menu.permissionId ?? null,
     createdAt: menu.createdAt,
     updatedAt: menu.updatedAt,
   };
@@ -73,7 +71,6 @@ export class MenuService {
       status: data.status,
       type: data.type,
       parentId: data.parentId,
-      permissionId: data.permissionId ?? null,
       code,
     });
     await this.menuRepo.save(menu);
@@ -95,7 +92,6 @@ export class MenuService {
         status: data.status,
         type: data.type,
         parentId: data.parentId,
-        permissionId: data.permissionId ?? null,
       },
     );
     return ResponseUtil.success(true);
@@ -222,7 +218,6 @@ export class MenuService {
         type: entry.menu.type,
         parentId: entry.menu.parentId,
         code: entry.menu.code,
-        permissionId: entry.menu.permissionId ?? null,
         createdAt: entry.menu.createdAt,
         updatedAt: entry.menu.updatedAt,
         children,

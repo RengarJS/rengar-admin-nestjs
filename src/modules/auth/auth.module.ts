@@ -3,17 +3,18 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RedisModule } from '../../redis/redis.module.js';
+import { ApiEntity } from '../api/entities/api.entity.js';
 import { CaptchaModule } from '../captcha/captcha.module.js';
 import { MenuEntity } from '../menu/entities/menu.entity.js';
-import { PermissionEntity } from '../permission/entities/permission.entity.js';
+import { RoleApiEntity } from '../role/entities/role-api.entity.js';
 import { RoleMenuEntity } from '../role/entities/role-menu.entity.js';
 import { RoleEntity } from '../role/entities/role.entity.js';
 import { UserRoleEntity } from '../user/entities/user-role.entity.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { ApiAuthGuard } from './guards/api-auth.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
-import { PermissionGuard } from './guards/permission.guard.js';
 import { TokenService } from './token.service.js';
 
 @Module({
@@ -26,8 +27,9 @@ import { TokenService } from './token.service.js';
       UserRoleEntity,
       RoleEntity,
       RoleMenuEntity,
+      RoleApiEntity,
       MenuEntity,
-      PermissionEntity,
+      ApiEntity,
     ]),
   ],
   controllers: [AuthController],
@@ -35,14 +37,14 @@ import { TokenService } from './token.service.js';
     TokenService,
     AuthService,
     JwtAuthGuard,
-    PermissionGuard,
+    ApiAuthGuard,
     {
       provide: APP_GUARD,
       useExisting: JwtAuthGuard,
     },
     {
       provide: APP_GUARD,
-      useExisting: PermissionGuard,
+      useExisting: ApiAuthGuard,
     },
   ],
   exports: [TokenService],

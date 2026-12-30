@@ -20,6 +20,7 @@
     "migration:revert": "pnpm build && node ./node_modules/typeorm/cli.js migration:revert -d dist/database/data-source.js",
     "sync:user": "pnpm build && node dist/scripts/sync-user.js",
     "sync:data": "pnpm build && node dist/scripts/sync-data.js",
+    "sync:api": "pnpm build && node dist/scripts/sync-api.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

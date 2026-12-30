@@ -27,8 +27,11 @@ cp env/.env.example env/.env.dev
 # 安装依赖
 pnpm install
 
-# 同步初始化 SQL 数据（执行 sql/rengar_admin.sql，包含建表与菜单、权限、角色、管理员等初始数据；会重建表，建议空库执行）
+# 同步初始化 SQL 数据（执行 sql/rengar_admin.sql，包含建表与菜单、接口、角色、管理员等初始数据；会重建表，建议空库执行）
 env=dev pnpm run sync:data
+
+# 增量同步受控接口到 apis 表（按 method + path 幂等更新，保留既有 ID 与手动禁用状态）
+env=dev pnpm run sync:api
 
 # 数据库迁移（首次使用空库且未执行 sync:data 时执行；复用已有库时无需重复建表）
 env=dev pnpm run migration:run
@@ -71,10 +74,10 @@ rengar-admin-nestjs/
 │   │   ├── auth/                    # 登录、详情、登出、改密、JWT/RBAC 全局守卫
 │   │   ├── captcha/                 # 图形验证码生成与校验
 │   │   ├── user/                    # 用户管理
-│   │   ├── role/                    # 角色管理与菜单配置
+│   │   ├── role/                    # 角色管理、菜单配置与接口配置
 │   │   ├── menu/                    # 菜单/按钮树与自动编码
-│   │   └── permission/              # 接口权限管理
-│   ├── scripts/                     # CLI 脚本（sync-data、sync-user）
+│   │   └── api/                     # 后端接口管理
+│   ├── scripts/                     # CLI 脚本（sync-data、sync-api、sync-user）
 │   ├── app.module.ts                # 根模块
 │   ├── app.setup.ts                 # CORS / Swagger / 生命周期装配
 │   └── main.ts                      # 启动入口

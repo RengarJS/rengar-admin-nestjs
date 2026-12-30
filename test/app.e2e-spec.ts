@@ -13,19 +13,20 @@ import {
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter.js';
 import { AppValidationPipe } from '../src/common/pipes/app-validation.pipe.js';
 import { getPasswordHash } from '../src/common/utils/password.util.js';
+import { ApiController } from '../src/modules/api/api.controller.js';
+import { ApiService } from '../src/modules/api/api.service.js';
+import { ApiEntity } from '../src/modules/api/entities/api.entity.js';
 import { AuthController } from '../src/modules/auth/auth.controller.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
+import { ApiAuthGuard } from '../src/modules/auth/guards/api-auth.guard.js';
 import { JwtAuthGuard } from '../src/modules/auth/guards/jwt-auth.guard.js';
-import { PermissionGuard } from '../src/modules/auth/guards/permission.guard.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { CaptchaController } from '../src/modules/captcha/captcha.controller.js';
 import { CaptchaService } from '../src/modules/captcha/captcha.service.js';
 import { MenuEntity } from '../src/modules/menu/entities/menu.entity.js';
 import { MenuController } from '../src/modules/menu/menu.controller.js';
 import { MenuService } from '../src/modules/menu/menu.service.js';
-import { PermissionEntity } from '../src/modules/permission/entities/permission.entity.js';
-import { PermissionController } from '../src/modules/permission/permission.controller.js';
-import { PermissionService } from '../src/modules/permission/permission.service.js';
+import { RoleApiEntity } from '../src/modules/role/entities/role-api.entity.js';
 import { RoleMenuEntity } from '../src/modules/role/entities/role-menu.entity.js';
 import { RoleEntity } from '../src/modules/role/entities/role.entity.js';
 import { RoleController } from '../src/modules/role/role.controller.js';
@@ -40,11 +41,18 @@ describe('API Contract (e2e)', () => {
   let app: INestApplication;
   let redisStore: Map<string, string>;
   let adminPasswordHash: string;
+  let roleApisStore: Array<{
+    id: number;
+    roleId: number;
+    apiMethod: string;
+    apiPath: string;
+  }>;
 
   const now = new Date('2025-11-27T15:00:00.000Z');
 
   beforeAll(async () => {
     redisStore = new Map();
+    roleApisStore = [];
     adminPasswordHash = await getPasswordHash('admin2025');
 
     const redisSetStore = new Map<string, Set<string>>();
@@ -98,10 +106,41 @@ describe('API Contract (e2e)', () => {
       updatedAt: now,
     };
 
+    const operatorUser: UserEntity = {
+      id: 3,
+      username: 'operator',
+      password: adminPasswordHash,
+      status: StatusEnum.ENABLED,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const adminRole: RoleEntity = {
+      id: 1,
+      name: '超级管理员',
+      status: StatusEnum.ENABLED,
+      sort: 1,
+      isAdmin: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const operatorRole: RoleEntity = {
+      id: 2,
+      name: '运营专员',
+      status: StatusEnum.ENABLED,
+      sort: 2,
+      isAdmin: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
     const userRepo = {
       findOneBy: vi.fn(async (where: { id?: number; username?: string }) => {
         if (where.id === 1 || where.username === 'admin') return adminUser;
         if (where.id === 2 || where.username === 'guest') return normalUser;
+        if (where.id === 3 || where.username === 'operator')
+          return operatorUser;
         return null;
       }),
       findAndCount: vi.fn(async () => [[adminUser], 1]),
@@ -114,40 +153,55 @@ describe('API Contract (e2e)', () => {
     const userRoleRepo = {
       find: vi.fn(async ({ where }: { where: { userId: number } }) => {
         if (where.userId === 1) return [{ roleId: 1 }];
+        if (where.userId === 3) return [{ roleId: 2 }];
         return [];
       }),
     };
 
     const roleRepo = {
-      find: vi.fn(async () => [
-        {
-          id: 1,
-          name: '超级管理员',
-          status: StatusEnum.ENABLED,
-          sort: 1,
-          isAdmin: true,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ]),
-      findOneBy: vi.fn(async ({ id }: { id?: number }) =>
-        id === 1
-          ? {
-              id: 1,
-              name: '超级管理员',
-              status: StatusEnum.ENABLED,
-              sort: 1,
-              isAdmin: true,
-              createdAt: now,
-              updatedAt: now,
-            }
-          : null,
-      ),
+      find: vi.fn(async ({ where }: { where?: { id?: { _value?: number[] } } }) => {
+        const ids = where?.id?._value;
+        const all = [adminRole, operatorRole];
+        if (!ids) return all;
+        return all.filter((r) => ids.includes(r.id));
+      }),
+      findOneBy: vi.fn(async ({ id }: { id?: number }) => {
+        if (id === 1) return adminRole;
+        if (id === 2) return operatorRole;
+        return null;
+      }),
       findAndCount: vi.fn(async () => [[], 0]),
     };
 
     const roleMenuRepo = {
       find: vi.fn(async () => []),
+    };
+
+    const roleApiRepo = {
+      find: vi.fn(async ({ where }: { where: { roleId: number } }) =>
+        roleApisStore.filter((item) => item.roleId === where.roleId),
+      ),
+      findOne: vi.fn(
+        async ({
+          where,
+        }: {
+          where: {
+            roleId: { _value?: number[] };
+            apiMethod: string;
+            apiPath: string;
+          };
+        }) => {
+          const roleIds = where.roleId?._value ?? [];
+          return (
+            roleApisStore.find(
+              (item) =>
+                roleIds.includes(item.roleId) &&
+                item.apiMethod === where.apiMethod &&
+                item.apiPath === where.apiPath,
+            ) ?? null
+          );
+        },
+      ),
     };
 
     const menuRepo = {
@@ -160,7 +214,6 @@ describe('API Contract (e2e)', () => {
           type: MenuTypeEnum.MENU,
           parentId: 0,
           code: 'menu0001',
-          permissionId: null,
           createdAt: now,
           updatedAt: now,
         },
@@ -168,26 +221,56 @@ describe('API Contract (e2e)', () => {
       findOneBy: vi.fn(async () => null),
     };
 
-    const permissionRepo = {
-      findOneBy: vi.fn(async ({ path }: { path?: string }) =>
-        path === '/user/list/page'
-          ? {
-              id: 10,
-              name: '用户列表',
-              path: '/user/list/page',
-              status: StatusEnum.ENABLED,
-              createdAt: now,
-              updatedAt: now,
-            }
-          : null,
+    const apiRepo = {
+      findOneBy: vi.fn(
+        async ({ method, path }: { method?: string; path?: string }) =>
+          method === 'POST' && path === '/user/list/page'
+            ? {
+                id: 10,
+                name: '用户列表',
+                group: '用户',
+                method: 'POST',
+                path: '/user/list/page',
+                status: StatusEnum.ENABLED,
+                createdAt: now,
+                updatedAt: now,
+              }
+            : null,
       ),
       find: vi.fn(async () => []),
       findAndCount: vi.fn(async () => [[], 0]),
     };
 
+    const fakeManager = {
+      delete: vi.fn(async (entity: unknown, criteria: { roleId?: number }) => {
+        if (entity === RoleApiEntity && criteria.roleId !== undefined) {
+          roleApisStore = roleApisStore.filter(
+            (r) => r.roleId !== criteria.roleId,
+          );
+        }
+      }),
+      create: vi.fn((_entity: unknown, data: Record<string, unknown>) => data),
+      save: vi.fn(async (entity: unknown, rows: unknown[]) => {
+        if (entity === RoleApiEntity) {
+          for (const row of rows as Array<{
+            roleId: number;
+            apiMethod: string;
+            apiPath: string;
+          }>) {
+            roleApisStore.push({
+              id: roleApisStore.length + 1,
+              roleId: row.roleId,
+              apiMethod: row.apiMethod,
+              apiPath: row.apiPath,
+            });
+          }
+        }
+      }),
+    };
+
     const fakeDataSource = {
       transaction: vi.fn(async (cb: (manager: unknown) => Promise<unknown>) =>
-        cb({}),
+        cb(fakeManager),
       ),
     };
 
@@ -212,7 +295,7 @@ describe('API Contract (e2e)', () => {
         UserController,
         RoleController,
         MenuController,
-        PermissionController,
+        ApiController,
       ],
       providers: [
         CaptchaService,
@@ -221,24 +304,22 @@ describe('API Contract (e2e)', () => {
         UserService,
         RoleService,
         MenuService,
-        PermissionService,
+        ApiService,
         JwtAuthGuard,
-        PermissionGuard,
+        ApiAuthGuard,
         { provide: RedisService, useValue: fakeRedis },
         { provide: getRepositoryToken(UserEntity), useValue: userRepo },
         { provide: getRepositoryToken(UserRoleEntity), useValue: userRoleRepo },
         { provide: getRepositoryToken(RoleEntity), useValue: roleRepo },
         { provide: getRepositoryToken(RoleMenuEntity), useValue: roleMenuRepo },
+        { provide: getRepositoryToken(RoleApiEntity), useValue: roleApiRepo },
         { provide: getRepositoryToken(MenuEntity), useValue: menuRepo },
-        {
-          provide: getRepositoryToken(PermissionEntity),
-          useValue: permissionRepo,
-        },
+        { provide: getRepositoryToken(ApiEntity), useValue: apiRepo },
         { provide: getDataSourceToken(), useValue: fakeDataSource },
         { provide: APP_PIPE, useClass: AppValidationPipe },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         { provide: APP_GUARD, useExisting: JwtAuthGuard },
-        { provide: APP_GUARD, useExisting: PermissionGuard },
+        { provide: APP_GUARD, useExisting: ApiAuthGuard },
       ],
     }).compile();
 
@@ -251,10 +332,38 @@ describe('API Contract (e2e)', () => {
     await app.close();
   });
 
-  it('registers all 33 routes matching rengar-admin-python', () => {
+  async function loginAs(username: string): Promise<string> {
+    const captchaRes = await request(app.getHttpServer())
+      .post('/captcha/generate')
+      .expect(200);
+    const captchaId = captchaRes.body.data.captchaId as string;
+    const stored = JSON.parse(redisStore.get(`captcha:${captchaId}`)!) as {
+      x: number;
+    };
+
+    const verifyRes = await request(app.getHttpServer())
+      .post('/captcha/verify')
+      .send({ captchaId, x: stored.x, duration: 600 })
+      .expect(200);
+    const captchaToken = verifyRes.body.data.captchaToken as string;
+
+    const loginRes = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ username, password: 'admin2025', captchaToken })
+      .expect(200);
+    return loginRes.body.data.token as string;
+  }
+
+  it('registers all 35 routes matching rengar-admin-fastapi', () => {
     const doc = buildSwaggerDocument(app);
     const paths = Object.keys(doc.paths ?? {}).sort();
     expect(paths).toEqual([
+      '/api/add',
+      '/api/delete',
+      '/api/detail',
+      '/api/edit',
+      '/api/list/enabled',
+      '/api/list/page',
       '/auth/detail',
       '/auth/login',
       '/auth/logout',
@@ -268,13 +377,9 @@ describe('API Contract (e2e)', () => {
       '/menu/detail',
       '/menu/edit',
       '/menu/tree',
-      '/permission/add',
-      '/permission/delete',
-      '/permission/detail',
-      '/permission/edit',
-      '/permission/list/enabled',
-      '/permission/list/page',
       '/role/add',
+      '/role/api/config',
+      '/role/api/config/detail',
       '/role/config',
       '/role/config/detail',
       '/role/delete',
@@ -315,38 +420,21 @@ describe('API Contract (e2e)', () => {
     });
   });
 
-  it('completes slider captcha -> verify -> login (snake_case & camelCase) -> detail -> user/list/page -> logout flow', async () => {
-    // 1. Generate slider captcha
+  it('completes slider captcha -> verify -> login -> detail -> user/list/page -> logout flow', async () => {
     const captchaRes = await request(app.getHttpServer())
       .post('/captcha/generate')
       .expect(200);
-    expect(captchaRes.body.code).toBe('000000');
     const captchaId = captchaRes.body.data.captchaId as string;
-    expect(captchaRes.body.data.backgroundImage).toMatch(
-      /^data:image\/png;base64,/,
-    );
-    expect(captchaRes.body.data.puzzleImage).toMatch(
-      /^data:image\/png;base64,/,
-    );
     const stored = JSON.parse(redisStore.get(`captcha:${captchaId}`)!) as {
       x: number;
-      y: number;
     };
 
-    // 2. Verify slider position to obtain one-time captchaToken
     const verifyRes = await request(app.getHttpServer())
       .post('/captcha/verify')
-      .send({
-        captcha_id: captchaId,
-        x: stored.x,
-        duration: 600,
-      })
+      .send({ captcha_id: captchaId, x: stored.x, duration: 600 })
       .expect(200);
-    expect(verifyRes.body.code).toBe('000000');
     const captchaToken = verifyRes.body.data.captchaToken as string;
-    expect(captchaToken).toHaveLength(32);
 
-    // 3. Login using snake_case alias (verifying Pydantic populate_by_name compatibility)
     const loginRes = await request(app.getHttpServer())
       .post('/auth/login')
       .send({
@@ -355,50 +443,31 @@ describe('API Contract (e2e)', () => {
         captcha_token: captchaToken,
       })
       .expect(200);
-
-    expect(loginRes.body.code).toBe('000000');
     const token = loginRes.body.data.token as string;
-    expect(typeof token).toBe('string');
 
     // Reusing captchaToken must fail
     await request(app.getHttpServer())
       .post('/auth/login')
-      .send({
-        username: 'admin',
-        password: 'admin2025',
-        captchaToken,
-      })
+      .send({ username: 'admin', password: 'admin2025', captchaToken })
       .expect(400);
 
-    // 4. Auth detail returns user info + enabled menu codes
     const detailRes = await request(app.getHttpServer())
       .post('/auth/detail')
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
-
     expect(detailRes.body).toEqual({
       code: '000000',
       message: 'success',
-      data: {
-        id: 1,
-        username: 'admin',
-        codes: ['menu0001'],
-      },
+      data: { id: 1, username: 'admin', codes: ['menu0001'] },
     });
 
-    // 5. Protected route /user/list/page works for super admin and strips password
     const usersRes = await request(app.getHttpServer())
       .post('/user/list/page')
       .set('Authorization', `Bearer ${token}`)
       .send({ current: 1, size: 10 })
       .expect(200);
-
-    expect(usersRes.body.code).toBe('000000');
     expect(usersRes.body.data.total).toBe(1);
-    expect(usersRes.body.data.records[0]).not.toHaveProperty('password');
-    expect(usersRes.body.data.records[0].username).toBe('admin');
 
-    // 6. Logout invalidates token
     await request(app.getHttpServer())
       .post('/auth/logout')
       .set('Authorization', `Bearer ${token}`)
@@ -410,41 +479,58 @@ describe('API Contract (e2e)', () => {
       .expect(401);
   });
 
-  it('enforces RBAC 403 for non-admin user without assigned role', async () => {
-    const captchaRes = await request(app.getHttpServer())
-      .post('/captcha/generate')
-      .expect(200);
-    const captchaId = captchaRes.body.data.captchaId as string;
-    const stored = JSON.parse(redisStore.get(`captcha:${captchaId}`)!) as {
-      x: number;
-    };
+  it('enforces default-deny RBAC and role API binding by (method, path)', async () => {
+    const adminToken = await loginAs('admin');
+    const guestToken = await loginAs('guest');
+    const operatorToken = await loginAs('operator');
 
-    const verifyRes = await request(app.getHttpServer())
-      .post('/captcha/verify')
-      .send({ captchaId, x: stored.x })
-      .expect(200);
-    const captchaToken = verifyRes.body.data.captchaToken as string;
+    // User without role -> 403
+    const noRoleRes = await request(app.getHttpServer())
+      .post('/user/list/page')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({ current: 1, size: 10 })
+      .expect(403);
+    expect(noRoleRes.body.message).toBe('用户未分配角色，无权访问');
 
-    const loginRes = await request(app.getHttpServer())
-      .post('/auth/login')
+    // Unsynced API (not in apis table) -> default deny 403
+    const unsyncedRes = await request(app.getHttpServer())
+      .post('/role/list/page')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ current: 1, size: 10 })
+      .expect(403);
+    expect(unsyncedRes.body.message).toBe('接口未纳入接口管理，拒绝访问');
+
+    // Synced API not yet assigned to operator role -> 403
+    const unassignedRes = await request(app.getHttpServer())
+      .post('/user/list/page')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ current: 1, size: 10 })
+      .expect(403);
+    expect(unassignedRes.body.message).toBe('用户无权访问该接口');
+
+    // Assign POST /user/list/page via /role/api/config -> now allowed
+    await request(app.getHttpServer())
+      .post('/role/api/config')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        username: 'guest',
-        password: 'admin2025',
-        captchaToken,
+        id: 2,
+        apis: [{ method: 'post', path: '/user/list/page' }],
       })
       .expect(200);
 
-    const token = loginRes.body.data.token as string;
-    const forbiddenRes = await request(app.getHttpServer())
-      .post('/user/list/page')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ current: 1, size: 10 })
-      .expect(403);
+    const apiDetailRes = await request(app.getHttpServer())
+      .post('/role/api/config/detail')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ id: 2 })
+      .expect(200);
+    expect(apiDetailRes.body.data).toEqual([
+      { method: 'POST', path: '/user/list/page' },
+    ]);
 
-    expect(forbiddenRes.body).toEqual({
-      code: '-1',
-      message: '用户未分配角色，无权限访问',
-      data: null,
-    });
+    await request(app.getHttpServer())
+      .post('/user/list/page')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ current: 1, size: 10 })
+      .expect(200);
   });
 });

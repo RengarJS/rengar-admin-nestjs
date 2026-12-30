@@ -104,18 +104,18 @@ export class AuthService {
     });
     const roleIds = userRoles.map((ur) => ur.roleId);
 
-    let isAdmin = false;
-    if (roleIds.length > 0) {
-      const adminRoles = await this.roleRepo.find({
-        select: { id: true },
-        where: {
-          id: In(roleIds),
-          isAdmin: true,
-          status: StatusEnum.ENABLED,
-        },
-      });
-      isAdmin = adminRoles.length > 0;
-    }
+    const enabledRoles =
+      roleIds.length > 0
+        ? await this.roleRepo.find({
+            select: { id: true, isAdmin: true },
+            where: {
+              id: In(roleIds),
+              status: StatusEnum.ENABLED,
+            },
+          })
+        : [];
+
+    const isAdmin = enabledRoles.some((role) => role.isAdmin);
 
     if (isAdmin) {
       const allMenus = await this.menuRepo.find({
@@ -123,16 +123,17 @@ export class AuthService {
         where: { status: StatusEnum.ENABLED },
       });
       menuCodes = Array.from(new Set(allMenus.map((m) => m.code)));
-    } else if (roleIds.length > 0) {
+    } else if (enabledRoles.length > 0) {
+      const enabledRoleIds = enabledRoles.map((role) => role.id);
       const roleMenus = await this.roleMenuRepo.find({
         select: { menuId: true },
-        where: { roleId: In(roleIds) },
+        where: { roleId: In(enabledRoleIds) },
       });
       const menuIds = roleMenus.map((rm) => rm.menuId);
       if (menuIds.length > 0) {
         const menus = await this.menuRepo.find({
           select: { code: true },
-          where: { id: In(menuIds) },
+          where: { id: In(menuIds), status: StatusEnum.ENABLED },
         });
         menuCodes = Array.from(new Set(menus.map((m) => m.code)));
       }

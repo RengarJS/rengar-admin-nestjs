@@ -20,10 +20,14 @@ import {
   type ApiResponse,
   ResponseUtil,
 } from '../../common/utils/response.util.js';
+import { UserRoleEntity } from '../user/entities/user-role.entity.js';
+import { RoleApiEntity } from './entities/role-api.entity.js';
 import { RoleMenuEntity } from './entities/role-menu.entity.js';
 import { RoleEntity } from './entities/role.entity.js';
 import type {
   RoleAddRequest,
+  RoleApiItem,
+  RoleConfigApiRequest,
   RoleConfigMenuRequest,
   RoleDetailResponse,
   RoleEditRequest,
@@ -48,6 +52,8 @@ export class RoleService {
     private readonly roleRepo: Repository<RoleEntity>,
     @InjectRepository(RoleMenuEntity)
     private readonly roleMenuRepo: Repository<RoleMenuEntity>,
+    @InjectRepository(RoleApiEntity)
+    private readonly roleApiRepo: Repository<RoleApiEntity>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
@@ -106,7 +112,12 @@ export class RoleService {
       throw new BadRequestException('不能删除管理员角色');
     }
 
-    await this.roleRepo.delete({ id });
+    await this.dataSource.transaction(async (manager) => {
+      await manager.delete(RoleMenuEntity, { roleId: id });
+      await manager.delete(RoleApiEntity, { roleId: id });
+      await manager.delete(UserRoleEntity, { roleId: id });
+      await manager.delete(RoleEntity, { id });
+    });
     return ResponseUtil.success(true);
   }
 
@@ -160,8 +171,9 @@ export class RoleService {
     await this.dataSource.transaction(async (manager) => {
       await manager.delete(RoleMenuEntity, { roleId: data.id });
 
-      if (data.menuIds.length > 0) {
-        const roleMenus = data.menuIds.map((menuId) =>
+      const uniqueMenuIds = Array.from(new Set(data.menuIds));
+      if (uniqueMenuIds.length > 0) {
+        const roleMenus = uniqueMenuIds.map((menuId) =>
           manager.create(RoleMenuEntity, {
             roleId: data.id,
             menuId,
@@ -185,5 +197,60 @@ export class RoleService {
       where: { roleId: id },
     });
     return ResponseUtil.success(roleMenus.map((rm) => rm.menuId));
+  }
+
+  async configApis(data: RoleConfigApiRequest): Promise<ApiResponse<boolean>> {
+    const role = await this.roleRepo.findOneBy({ id: data.id });
+    if (!role) {
+      throw new NotFoundException('角色不存在');
+    }
+
+    if (role.isAdmin) {
+      throw new BadRequestException('管理员角色禁止修改');
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.delete(RoleApiEntity, { roleId: data.id });
+
+      if (data.apis.length > 0) {
+        const seen = new Set<string>();
+        const roleApis: RoleApiEntity[] = [];
+        for (const item of data.apis) {
+          const key = `${item.method}:${item.path}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          roleApis.push(
+            manager.create(RoleApiEntity, {
+              roleId: data.id,
+              apiMethod: item.method,
+              apiPath: item.path,
+            }),
+          );
+        }
+        if (roleApis.length > 0) {
+          await manager.save(RoleApiEntity, roleApis);
+        }
+      }
+    });
+
+    return ResponseUtil.success(true);
+  }
+
+  async configApisDetail(id: number): Promise<ApiResponse<RoleApiItem[]>> {
+    const role = await this.roleRepo.findOneBy({ id });
+    if (!role) {
+      throw new NotFoundException('角色不存在');
+    }
+
+    const rows = await this.roleApiRepo.find({
+      where: { roleId: id },
+      order: { apiPath: 'ASC', apiMethod: 'ASC' },
+    });
+    return ResponseUtil.success(
+      rows.map((row) => ({
+        method: row.apiMethod,
+        path: row.apiPath,
+      })),
+    );
   }
 }

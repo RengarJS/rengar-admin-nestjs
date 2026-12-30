@@ -2,7 +2,7 @@ import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
-import { SkipPermission } from '../../common/decorators/skip-permission.decorator.js';
+import { SkipApiCheck } from '../../common/decorators/skip-api-check.decorator.js';
 import {
   type AuthLoginRequest,
   type AuthPasswordRequest,
@@ -26,7 +26,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
-  @SkipPermission()
+  @SkipApiCheck()
   @Post('detail')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '根据token获取用户详情' })
@@ -35,7 +35,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
-  @SkipPermission()
+  @SkipApiCheck()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '用户登出' })
@@ -44,7 +44,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
-  @SkipPermission()
+  @SkipApiCheck()
   @Post('password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '修改当前用户密码' })

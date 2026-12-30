@@ -11,28 +11,25 @@ import type { Request } from 'express';
 import { In, Repository } from 'typeorm';
 import { StatusEnum } from '../../../common/constants/status.enum.js';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator.js';
-import { SKIP_PERMISSION_KEY } from '../../../common/decorators/skip-permission.decorator.js';
-import { MenuEntity } from '../../menu/entities/menu.entity.js';
-import { PermissionEntity } from '../../permission/entities/permission.entity.js';
-import { RoleMenuEntity } from '../../role/entities/role-menu.entity.js';
+import { SKIP_API_CHECK_KEY } from '../../../common/decorators/skip-api-check.decorator.js';
+import { ApiEntity } from '../../api/entities/api.entity.js';
+import { RoleApiEntity } from '../../role/entities/role-api.entity.js';
 import { RoleEntity } from '../../role/entities/role.entity.js';
 import { UserRoleEntity } from '../../user/entities/user-role.entity.js';
 import type { CurrentUserInfo } from '../auth.types.js';
 
 @Injectable()
-export class PermissionGuard implements CanActivate {
+export class ApiAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     @InjectRepository(UserRoleEntity)
     private readonly userRoleRepo: Repository<UserRoleEntity>,
     @InjectRepository(RoleEntity)
     private readonly roleRepo: Repository<RoleEntity>,
-    @InjectRepository(RoleMenuEntity)
-    private readonly roleMenuRepo: Repository<RoleMenuEntity>,
-    @InjectRepository(MenuEntity)
-    private readonly menuRepo: Repository<MenuEntity>,
-    @InjectRepository(PermissionEntity)
-    private readonly permissionRepo: Repository<PermissionEntity>,
+    @InjectRepository(RoleApiEntity)
+    private readonly roleApiRepo: Repository<RoleApiEntity>,
+    @InjectRepository(ApiEntity)
+    private readonly apiRepo: Repository<ApiEntity>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -44,11 +41,11 @@ export class PermissionGuard implements CanActivate {
       return true;
     }
 
-    const skipPermission = this.reflector.getAllAndOverride<boolean>(
-      SKIP_PERMISSION_KEY,
+    const skipApiCheck = this.reflector.getAllAndOverride<boolean>(
+      SKIP_API_CHECK_KEY,
       [context.getHandler(), context.getClass()],
     );
-    if (skipPermission) {
+    if (skipApiCheck) {
       return true;
     }
 
@@ -62,58 +59,56 @@ export class PermissionGuard implements CanActivate {
 
     const routePath = this.resolveRoutePath(request);
     if (!routePath) {
-      return true;
+      throw new ForbiddenException('接口未纳入接口管理，拒绝访问');
     }
+    const routeMethod = request.method.toUpperCase();
 
     const userRoles = await this.userRoleRepo.find({
       select: { roleId: true },
       where: { userId: currentUser.id },
     });
     const roleIds = userRoles.map((ur) => ur.roleId);
-
-    if (roleIds.length > 0) {
-      const adminRoles = await this.roleRepo.find({
-        select: { id: true },
-        where: { id: In(roleIds), isAdmin: true },
-      });
-      if (adminRoles.length > 0) {
-        return true;
-      }
+    if (roleIds.length === 0) {
+      throw new ForbiddenException('用户未分配角色，无权访问');
     }
 
-    const permission = await this.permissionRepo.findOneBy({ path: routePath });
-    if (!permission) {
+    const enabledRoles = await this.roleRepo.find({
+      select: { id: true, isAdmin: true },
+      where: { id: In(roleIds), status: StatusEnum.ENABLED },
+    });
+    if (enabledRoles.length === 0) {
+      throw new ForbiddenException('用户未分配可用角色，无权访问');
+    }
+
+    if (enabledRoles.some((role) => role.isAdmin)) {
       return true;
     }
 
-    if (permission.status === StatusEnum.DISABLED) {
-      throw new ForbiddenException('该功能已被禁用');
-    }
-
-    if (roleIds.length === 0) {
-      throw new ForbiddenException('用户未分配角色，无权限访问');
-    }
-
-    const roleMenus = await this.roleMenuRepo.find({
-      select: { menuId: true },
-      where: { roleId: In(roleIds) },
+    // 按 (method, path) 查找接口定义：未入表默认拒绝（403）
+    const apiRecord = await this.apiRepo.findOneBy({
+      method: routeMethod,
+      path: routePath,
     });
-    const menuIds = roleMenus.map((rm) => rm.menuId);
-
-    if (menuIds.length === 0) {
-      throw new ForbiddenException('用户角色未分配菜单权限');
+    if (!apiRecord) {
+      throw new ForbiddenException('接口未纳入接口管理，拒绝访问');
     }
 
-    const menusWithPermission = await this.menuRepo.find({
+    if (apiRecord.status === StatusEnum.DISABLED) {
+      throw new ForbiddenException('该接口已被禁用');
+    }
+
+    const enabledRoleIds = enabledRoles.map((role) => role.id);
+    const hasAccess = await this.roleApiRepo.findOne({
       select: { id: true },
       where: {
-        id: In(menuIds),
-        permissionId: permission.id,
+        roleId: In(enabledRoleIds),
+        apiMethod: routeMethod,
+        apiPath: routePath,
       },
     });
 
-    if (menusWithPermission.length === 0) {
-      throw new ForbiddenException('用户无权限访问该功能');
+    if (!hasAccess) {
+      throw new ForbiddenException('用户无权访问该接口');
     }
 
     return true;
