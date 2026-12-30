@@ -53,7 +53,7 @@ describe('API Contract (e2e)', () => {
   beforeAll(async () => {
     redisStore = new Map();
     roleApisStore = [];
-    adminPasswordHash = await getPasswordHash('admin2025');
+    adminPasswordHash = await getPasswordHash('admin@2027');
 
     const redisSetStore = new Map<string, Set<string>>();
 
@@ -349,7 +349,7 @@ describe('API Contract (e2e)', () => {
 
     const loginRes = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ username, password: 'admin2025', captchaToken })
+      .send({ username, password: 'admin@2027', captchaToken })
       .expect(200);
     return loginRes.body.data.token as string;
   }
@@ -439,7 +439,7 @@ describe('API Contract (e2e)', () => {
       .post('/auth/login')
       .send({
         username: 'admin',
-        password: 'admin2025',
+        password: 'admin@2027',
         captcha_token: captchaToken,
       })
       .expect(200);
@@ -448,7 +448,7 @@ describe('API Contract (e2e)', () => {
     // Reusing captchaToken must fail
     await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ username: 'admin', password: 'admin2025', captchaToken })
+      .send({ username: 'admin', password: 'admin@2027', captchaToken })
       .expect(400);
 
     const detailRes = await request(app.getHttpServer())

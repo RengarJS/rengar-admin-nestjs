@@ -39,7 +39,7 @@ async function initAndSyncAdmin(): Promise<void> {
       adminUser = await userRepo.save(
         userRepo.create({
           username: 'admin',
-          password: await getPasswordHash('admin2025'),
+          password: await getPasswordHash('admin@2027'),
           status: StatusEnum.ENABLED,
         }),
       );
@@ -65,7 +65,7 @@ async function initAndSyncAdmin(): Promise<void> {
       logger.log('用户已关联到管理员角色');
     }
 
-    logger.log('初始化完成！管理员账号: admin，默认密码: admin2025');
+    logger.log('初始化完成！管理员账号: admin，默认密码: admin@2027');
   } finally {
     await dataSource.destroy();
   }

@@ -36,7 +36,7 @@ env=dev pnpm run sync:api
 # 数据库迁移（首次使用空库且未执行 sync:data 时执行；复用已有库时无需重复建表）
 env=dev pnpm run migration:run
 
-# （可选）单独初始化默认管理员账户（用户名: admin, 密码: admin2025）
+# （可选）单独初始化默认管理员账户（用户名: admin, 密码: admin@2027）
 env=dev pnpm run sync:user
 
 # 启动开发服务器（env=dev，默认 http://127.0.0.1:8000）
