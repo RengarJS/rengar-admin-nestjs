@@ -75,6 +75,32 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async setNx(
+    key: string,
+    value: string,
+    expireSeconds?: number,
+  ): Promise<boolean> {
+    try {
+      if (expireSeconds !== undefined && expireSeconds > 0) {
+        const res = await this.client.set(
+          key,
+          value,
+          'EX',
+          expireSeconds,
+          'NX',
+        );
+        return res === 'OK';
+      }
+      const res = await this.client.set(key, value, 'NX');
+      return res === 'OK';
+    } catch (error) {
+      this.logger.error(
+        `Redis SET NX failed: key=${key}, error=${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw error;
+    }
+  }
+
   async get(key: string): Promise<string | null> {
     try {
       return await this.client.get(key);

@@ -21,6 +21,7 @@ import {
   type ApiResponse,
   ResponseUtil,
 } from '../../common/utils/response.util.js';
+import { PasswordCryptoService } from '../auth/password-crypto.service.js';
 import { TokenService } from '../auth/token.service.js';
 import { UserRoleEntity } from './entities/user-role.entity.js';
 import { UserEntity } from './entities/user.entity.js';
@@ -63,6 +64,7 @@ export class UserService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly tokenService: TokenService,
+    private readonly passwordCryptoService: PasswordCryptoService,
   ) {}
 
   async create(data: UserAddRequest): Promise<ApiResponse<boolean>> {
@@ -71,7 +73,11 @@ export class UserService {
       throw new BadRequestException('用户名已存在');
     }
 
-    const hashedPassword = await getPasswordHash(data.password);
+    const plainPassword = await this.passwordCryptoService.decryptPassword(
+      data.password,
+      { minLength: 6, maxLength: 128, fieldName: '密码' },
+    );
+    const hashedPassword = await getPasswordHash(plainPassword);
 
     try {
       await this.dataSource.transaction(async (manager) => {
@@ -153,7 +159,19 @@ export class UserService {
       throw new NotFoundException('用户不存在');
     }
 
-    const hashedPassword = await getPasswordHash(data.newPassword);
+    const newPassword = await this.passwordCryptoService.decryptPassword(
+      data.newPassword,
+      { minLength: 6, maxLength: 128, fieldName: '新密码' },
+    );
+    const confirmPassword = await this.passwordCryptoService.decryptPassword(
+      data.confirmPassword,
+      { minLength: 6, maxLength: 128, fieldName: '确认密码' },
+    );
+    if (newPassword !== confirmPassword) {
+      throw new BadRequestException('两次输入的密码不一致');
+    }
+
+    const hashedPassword = await getPasswordHash(newPassword);
     await this.userRepo.update({ id: data.id }, { password: hashedPassword });
     await this.tokenService.invalidateTokens(data.id);
 

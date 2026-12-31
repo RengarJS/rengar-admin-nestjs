@@ -27,8 +27,10 @@ import type {
   AuthLoginRequest,
   AuthLoginResponse,
   AuthPasswordRequest,
+  AuthPublicKeyResponse,
 } from './auth.schemas.js';
 import type { CurrentUserInfo } from './auth.types.js';
+import { PasswordCryptoService } from './password-crypto.service.js';
 import { TokenService } from './token.service.js';
 
 // Precomputed dummy bcrypt hash to equalize login timing for nonexistent usernames
@@ -50,7 +52,13 @@ export class AuthService {
     private readonly menuRepo: Repository<MenuEntity>,
     private readonly captchaService: CaptchaService,
     private readonly tokenService: TokenService,
+    private readonly passwordCryptoService: PasswordCryptoService,
   ) {}
+
+  async getPublicKey(): Promise<ApiResponse<AuthPublicKeyResponse>> {
+    const publicKey = await this.passwordCryptoService.getPublicKey();
+    return ResponseUtil.success({ publicKey });
+  }
 
   async verifyUser(
     username: string,
@@ -75,7 +83,12 @@ export class AuthService {
       throw error;
     }
 
-    const user = await this.verifyUser(data.username, data.password);
+    const plainPassword = await this.passwordCryptoService.decryptPassword(
+      data.password,
+      { minLength: 6, maxLength: 24, fieldName: '密码' },
+    );
+
+    const user = await this.verifyUser(data.username, plainPassword);
     if (!user) {
       throw new BadRequestException('用户名或密码错误');
     }
@@ -160,12 +173,21 @@ export class AuthService {
       throw new NotFoundException('用户不存在');
     }
 
-    const valid = await verifyPassword(data.oldPassword, user.password);
+    const oldPassword = await this.passwordCryptoService.decryptPassword(
+      data.oldPassword,
+      { minLength: 6, maxLength: 24, fieldName: '旧密码' },
+    );
+    const newPassword = await this.passwordCryptoService.decryptPassword(
+      data.newPassword,
+      { minLength: 6, maxLength: 24, fieldName: '新密码' },
+    );
+
+    const valid = await verifyPassword(oldPassword, user.password);
     if (!valid) {
       throw new BadRequestException('原密码错误');
     }
 
-    const hashedPassword = await getPasswordHash(data.newPassword);
+    const hashedPassword = await getPasswordHash(newPassword);
     await this.userRepo.update({ id: user.id }, { password: hashedPassword });
 
     await this.tokenService.invalidateTokens(user.id);

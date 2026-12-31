@@ -18,6 +18,14 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Post('public-key')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '获取密码加密公钥' })
+  publicKey() {
+    return this.authService.getPublicKey();
+  }
+
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '用户登录' })

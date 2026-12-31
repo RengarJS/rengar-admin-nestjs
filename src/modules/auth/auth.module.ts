@@ -15,6 +15,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { ApiAuthGuard } from './guards/api-auth.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { PasswordCryptoService } from './password-crypto.service.js';
 import { TokenService } from './token.service.js';
 
 @Module({
@@ -35,6 +36,7 @@ import { TokenService } from './token.service.js';
   controllers: [AuthController],
   providers: [
     TokenService,
+    PasswordCryptoService,
     AuthService,
     JwtAuthGuard,
     ApiAuthGuard,
@@ -47,6 +49,6 @@ import { TokenService } from './token.service.js';
       useExisting: ApiAuthGuard,
     },
   ],
-  exports: [TokenService],
+  exports: [TokenService, PasswordCryptoService],
 })
 export class AuthModule {}

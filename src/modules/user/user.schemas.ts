@@ -7,7 +7,7 @@ import {
 
 export const userAddSchema = z.object({
   username: z.string().min(3).max(20),
-  password: z.string().min(6).max(128),
+  password: z.string().min(1).max(2048),
   status: statusEnumSchema.default(StatusEnum.ENABLED),
   roleIds: z.array(z.number().int()).default([]),
 });
@@ -23,16 +23,11 @@ export const userEditSchema = z.object({
 
 export type UserEditRequest = z.infer<typeof userEditSchema>;
 
-export const userPasswordSchema = z
-  .object({
-    id: z.number().int(),
-    newPassword: z.string().min(6).max(128),
-    confirmPassword: z.string().min(6).max(128),
-  })
-  .refine((data) => data.confirmPassword === data.newPassword, {
-    message: '两次输入的密码不一致',
-    path: ['confirmPassword'],
-  });
+export const userPasswordSchema = z.object({
+  id: z.number().int(),
+  newPassword: z.string().min(1).max(2048),
+  confirmPassword: z.string().min(1).max(2048),
+});
 
 export type UserPasswordRequest = z.infer<typeof userPasswordSchema>;
 

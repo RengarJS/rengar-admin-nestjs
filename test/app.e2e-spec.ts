@@ -1,3 +1,4 @@
+import { constants, publicEncrypt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
@@ -20,6 +21,7 @@ import { AuthController } from '../src/modules/auth/auth.controller.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
 import { ApiAuthGuard } from '../src/modules/auth/guards/api-auth.guard.js';
 import { JwtAuthGuard } from '../src/modules/auth/guards/jwt-auth.guard.js';
+import { PasswordCryptoService } from '../src/modules/auth/password-crypto.service.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { CaptchaController } from '../src/modules/captcha/captcha.controller.js';
 import { CaptchaService } from '../src/modules/captcha/captcha.service.js';
@@ -59,6 +61,11 @@ describe('API Contract (e2e)', () => {
 
     const fakeRedis = {
       set: vi.fn(async (key: string, value: string) => {
+        redisStore.set(key, value);
+        return true;
+      }),
+      setNx: vi.fn(async (key: string, value: string) => {
+        if (redisStore.has(key)) return false;
         redisStore.set(key, value);
         return true;
       }),
@@ -300,6 +307,7 @@ describe('API Contract (e2e)', () => {
       providers: [
         CaptchaService,
         TokenService,
+        PasswordCryptoService,
         AuthService,
         UserService,
         RoleService,
@@ -332,6 +340,21 @@ describe('API Contract (e2e)', () => {
     await app.close();
   });
 
+  async function encryptWithServerPublicKey(plainText: string): Promise<string> {
+    const keyRes = await request(app.getHttpServer())
+      .post('/auth/public-key')
+      .expect(200);
+    const publicKey = keyRes.body.data.publicKey as string;
+    return publicEncrypt(
+      {
+        key: publicKey,
+        padding: constants.RSA_PKCS1_OAEP_PADDING,
+        oaepHash: 'sha256',
+      },
+      Buffer.from(plainText, 'utf8'),
+    ).toString('base64');
+  }
+
   async function loginAs(username: string): Promise<string> {
     const captchaRes = await request(app.getHttpServer())
       .post('/captcha/generate')
@@ -347,14 +370,16 @@ describe('API Contract (e2e)', () => {
       .expect(200);
     const captchaToken = verifyRes.body.data.captchaToken as string;
 
+    const encryptedPassword = await encryptWithServerPublicKey('admin@2027');
+
     const loginRes = await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ username, password: 'admin@2027', captchaToken })
+      .send({ username, password: encryptedPassword, captchaToken })
       .expect(200);
     return loginRes.body.data.token as string;
   }
 
-  it('registers all 35 routes matching rengar-admin-fastapi', () => {
+  it('registers all 36 routes matching rengar-admin-fastapi', () => {
     const doc = buildSwaggerDocument(app);
     const paths = Object.keys(doc.paths ?? {}).sort();
     expect(paths).toEqual([
@@ -368,6 +393,7 @@ describe('API Contract (e2e)', () => {
       '/auth/login',
       '/auth/logout',
       '/auth/password',
+      '/auth/public-key',
       '/captcha/generate',
       '/captcha/verify',
       '/menu/add',
@@ -435,11 +461,13 @@ describe('API Contract (e2e)', () => {
       .expect(200);
     const captchaToken = verifyRes.body.data.captchaToken as string;
 
+    const encryptedPassword = await encryptWithServerPublicKey('admin@2027');
+
     const loginRes = await request(app.getHttpServer())
       .post('/auth/login')
       .send({
         username: 'admin',
-        password: 'admin@2027',
+        password: encryptedPassword,
         captcha_token: captchaToken,
       })
       .expect(200);
@@ -448,7 +476,7 @@ describe('API Contract (e2e)', () => {
     // Reusing captchaToken must fail
     await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ username: 'admin', password: 'admin@2027', captchaToken })
+      .send({ username: 'admin', password: encryptedPassword, captchaToken })
       .expect(400);
 
     const detailRes = await request(app.getHttpServer())
@@ -531,6 +559,55 @@ describe('API Contract (e2e)', () => {
       .post('/user/list/page')
       .set('Authorization', `Bearer ${operatorToken}`)
       .send({ current: 1, size: 10 })
+      .expect(200);
+  });
+
+  it('rejects plaintext passwords and accepts RSA-encrypted passwords for auth/user password endpoints', async () => {
+    const adminToken = await loginAs('admin');
+
+    // Plaintext password on /user/password must fail decryption
+    const badRes = await request(app.getHttpServer())
+      .post('/user/password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        id: 2,
+        newPassword: 'plaintext123',
+        confirmPassword: 'plaintext123',
+      })
+      .expect(400);
+    expect(badRes.body.message).toBe('密码解密失败，请刷新页面后重试');
+
+    // Encrypted mismatched passwords on /user/password must fail after decrypt
+    const mismatchRes = await request(app.getHttpServer())
+      .post('/user/password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        id: 2,
+        newPassword: await encryptWithServerPublicKey('user@1234'),
+        confirmPassword: await encryptWithServerPublicKey('user@5678'),
+      })
+      .expect(400);
+    expect(mismatchRes.body.message).toBe('两次输入的密码不一致');
+
+    // Encrypted matching passwords (two distinct OAEP ciphertexts) succeed
+    await request(app.getHttpServer())
+      .post('/user/password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        id: 2,
+        newPassword: await encryptWithServerPublicKey('user@1234'),
+        confirmPassword: await encryptWithServerPublicKey('user@1234'),
+      })
+      .expect(200);
+
+    // Encrypted /auth/password succeeds
+    await request(app.getHttpServer())
+      .post('/auth/password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        oldPassword: await encryptWithServerPublicKey('admin@2027'),
+        newPassword: await encryptWithServerPublicKey('admin@2028'),
+      })
       .expect(200);
   });
 });
