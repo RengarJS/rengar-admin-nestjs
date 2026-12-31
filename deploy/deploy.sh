@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# == 0 ]]; then
+  exec node deploy/publish.mjs
+fi
 if [[ $# != 3 || ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9_.-]+$ || ! $2 =~ ^[0-9]+$ || ! $3 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
-  echo "用法: $0 用户名@服务器 SSH端口 镜像版本" >&2
+  echo "用法: $0 [用户名@服务器 SSH端口 镜像版本]" >&2
+  echo "不传参数时默认从 env/.env.prod（或 CONFIG_FILE）读取 DEPLOY_* 配置。" >&2
   exit 2
 fi
-cd "$(dirname "$0")/.."
 image=rengar-admin-nestjs:$3
 remote=(ssh -p "$2" "$1")
 pnpm run build

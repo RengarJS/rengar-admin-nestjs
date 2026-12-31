@@ -87,7 +87,17 @@ rengar-admin-nestjs/
 
 ## 生产部署
 
-在项目根目录执行 `pnpm run deploy root@服务器地址 22 1.0.0`。最后一个参数为镜像标签。需要 SSH、Docker Buildx、Node.js 24、pnpm 和已安装的项目依赖。镜像按锁文件安装生产依赖。
+在项目根目录支持以下两种部署方式（需要 SSH、Docker Buildx、Node.js 24、pnpm 和已安装的项目依赖。镜像按锁文件安装生产依赖）：
+
+1. **读取本机 `DEPLOY_*` 配置（推荐）**：在被 `.gitignore` 忽略的 `env/.env.prod`（或通过 `CONFIG_FILE` / `--config` 指定的文件）中填写模板里的 `DEPLOY_SSH_HOST`、`DEPLOY_SSH_USER`、`DEPLOY_SSH_PORT`、`DEPLOY_SSH_PASSWORD`、`DEPLOY_IMAGE_TAG`（若使用 SSH 密钥登录可留空 `DEPLOY_SSH_PASSWORD`），然后执行：
+   ```bash
+   pnpm run deploy
+   # 或：./deploy/deploy.sh
+   # 或指定配置文件：node deploy/publish.mjs --config env/.env.dev
+   ```
+   部署脚本会通过临时 `SSH_ASKPASS` 文件安全传递 `DEPLOY_SSH_PASSWORD`（执行完毕自动清理），不会将密码暴露在命令行参数中。
+
+2. **直接传参**：`pnpm run deploy root@服务器地址 22 1.0.0`，最后一个参数为镜像标签。
 
 服务器需要 Docker、Bash、flock、curl 和 Python 3。预先配置 `/opt/rengar-admin-nestjs/env/.env.prod`（权限 600），填写 DB_HOST、DB_PORT、DB_DATABASE、DB_USERNAME、DB_PASSWORD、REDIS_HOST、REDIS_PORT、REDIS_DB、REDIS_PASSWORD、TOKEN_SECRET_KEY、TOKEN_ALGORITHM、TOKEN_EXPIRE_MINUTES。使用 shared-services 网络中的 mysql8 和 redis。脚本不上传本地凭据，不运行初始化或迁移。
 
