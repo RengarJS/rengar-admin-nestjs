@@ -176,6 +176,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async sismember(key: string, member: string): Promise<boolean> {
+    return (await this.client.sismember(key, member)) === 1;
+  }
+
   async smembers(key: string): Promise<string[]> {
     try {
       return await this.client.smembers(key);

@@ -8,7 +8,7 @@
 - **数据库**: MySQL 8.0 + TypeORM (`@nestjs/typeorm` + `mysql2`)
 - **缓存**: Redis (`ioredis`)
 - **参数校验**: Zod 4 + `StandardSchemaValidationPipe`（支持 camelCase 与 snake_case 入参）
-- **认证鉴权**: JWT (`@nestjs/jwt`) + Redis Token 白名单与权限缓存 + Bcrypt (`bcryptjs`)
+- **认证鉴权**: Redis 随机 Token 与权限缓存 + Bcrypt (`bcryptjs`)
 - **接口文档**: Swagger (`@nestjs/swagger`, `/docs`)
 - **测试与检查**: Vitest + Supertest + Oxlint
 
@@ -18,7 +18,7 @@
 
 ```bash
 cp env/.env.example env/.env.dev
-# 按实际情况修改 env/.env.dev 中的 MySQL / Redis / JWT 配置
+# 按实际情况修改 env/.env.dev 中的 MySQL / Redis 配置
 ```
 
 ## 常用命令
@@ -71,7 +71,7 @@ rengar-admin-nestjs/
 │   ├── database/                    # BaseEntity、TypeORM 模块、DataSource 与 Migration
 │   ├── redis/                       # Redis 连接与封装
 │   ├── modules/                     # 按业务领域划分的功能模块
-│   │   ├── auth/                    # 登录、详情、登出、改密、JWT/RBAC 全局守卫
+│   │   ├── auth/                    # 登录、详情、登出、改密、Token/RBAC 全局守卫
 │   │   ├── captcha/                 # 图形验证码生成与校验
 │   │   ├── user/                    # 用户管理
 │   │   ├── role/                    # 角色管理、菜单配置与接口配置
@@ -99,6 +99,6 @@ rengar-admin-nestjs/
 
 2. **直接传参**：`pnpm run deploy root@服务器地址 22 1.0.0`，最后一个参数为镜像标签。
 
-服务器需要 Docker、Bash、flock、curl 和 Python 3。预先配置 `/opt/rengar-admin-nestjs/env/.env.prod`（权限 600），填写 DB_HOST、DB_PORT、DB_DATABASE、DB_USERNAME、DB_PASSWORD、REDIS_HOST、REDIS_PORT、REDIS_DB、REDIS_PASSWORD、TOKEN_SECRET_KEY、TOKEN_ALGORITHM、TOKEN_EXPIRE_MINUTES。使用 shared-services 网络中的 mysql8 和 redis。脚本不上传本地凭据，不运行初始化或迁移。
+服务器需要 Docker、Bash、flock、curl 和 Python 3。预先配置 `/opt/rengar-admin-nestjs/env/.env.prod`（权限 600），填写 DB_HOST、DB_PORT、DB_DATABASE、DB_USERNAME、DB_PASSWORD、REDIS_HOST、REDIS_PORT、REDIS_DB、REDIS_PASSWORD、TOKEN_EXPIRE_MINUTES。使用 shared-services 网络中的 mysql8 和 redis。脚本不上传本地凭据，不运行初始化或迁移。
 
 部署会替换当前对外服务的后端。脚本先在临时回环端口检查验证码接口，再接管 `127.0.0.1:8000`，切换可能短暂中断。正式端口或 `https://rengar-admin-api.rengarjs.cn` 检查失败时恢复原服务。跨框架切换保留已停止的旧容器。

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RedisModule } from '../../redis/redis.module.js';
 import { ApiEntity } from '../api/entities/api.entity.js';
@@ -14,13 +13,12 @@ import { UserEntity } from '../user/entities/user.entity.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { ApiAuthGuard } from './guards/api-auth.guard.js';
-import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { TokenAuthGuard } from './guards/token-auth.guard.js';
 import { PasswordCryptoService } from './password-crypto.service.js';
 import { TokenService } from './token.service.js';
 
 @Module({
   imports: [
-    JwtModule.register({}),
     RedisModule,
     CaptchaModule,
     TypeOrmModule.forFeature([
@@ -38,11 +36,11 @@ import { TokenService } from './token.service.js';
     TokenService,
     PasswordCryptoService,
     AuthService,
-    JwtAuthGuard,
+    TokenAuthGuard,
     ApiAuthGuard,
     {
       provide: APP_GUARD,
-      useExisting: JwtAuthGuard,
+      useExisting: TokenAuthGuard,
     },
     {
       provide: APP_GUARD,

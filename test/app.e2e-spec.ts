@@ -2,7 +2,6 @@ import { constants, publicEncrypt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -20,7 +19,7 @@ import { ApiEntity } from '../src/modules/api/entities/api.entity.js';
 import { AuthController } from '../src/modules/auth/auth.controller.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
 import { ApiAuthGuard } from '../src/modules/auth/guards/api-auth.guard.js';
-import { JwtAuthGuard } from '../src/modules/auth/guards/jwt-auth.guard.js';
+import { TokenAuthGuard } from '../src/modules/auth/guards/token-auth.guard.js';
 import { PasswordCryptoService } from '../src/modules/auth/password-crypto.service.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { CaptchaController } from '../src/modules/captcha/captcha.controller.js';
@@ -89,6 +88,10 @@ describe('API Contract (e2e)', () => {
         redisSetStore.set(key, set);
         return values.length;
       }),
+      sismember: vi.fn(
+        async (key: string, member: string) =>
+          redisSetStore.get(key)?.has(member) ?? false,
+      ),
       smembers: vi.fn(async (key: string) =>
         Array.from(redisSetStore.get(key) ?? []),
       ),
@@ -166,12 +169,14 @@ describe('API Contract (e2e)', () => {
     };
 
     const roleRepo = {
-      find: vi.fn(async ({ where }: { where?: { id?: { _value?: number[] } } }) => {
-        const ids = where?.id?._value;
-        const all = [adminRole, operatorRole];
-        if (!ids) return all;
-        return all.filter((r) => ids.includes(r.id));
-      }),
+      find: vi.fn(
+        async ({ where }: { where?: { id?: { _value?: number[] } } }) => {
+          const ids = where?.id?._value;
+          const all = [adminRole, operatorRole];
+          if (!ids) return all;
+          return all.filter((r) => ids.includes(r.id));
+        },
+      ),
       findOneBy: vi.fn(async ({ id }: { id?: number }) => {
         if (id === 1) return adminRole;
         if (id === 2) return operatorRole;
@@ -288,13 +293,10 @@ describe('API Contract (e2e)', () => {
           ignoreEnvFile: true,
           load: [
             () => ({
-              TOKEN_SECRET_KEY: 'test-secret-key-for-contract-tests-32-bytes',
-              TOKEN_ALGORITHM: 'HS256',
               TOKEN_EXPIRE_MINUTES: 60,
             }),
           ],
         }),
-        JwtModule.register({}),
       ],
       controllers: [
         CaptchaController,
@@ -313,7 +315,7 @@ describe('API Contract (e2e)', () => {
         RoleService,
         MenuService,
         ApiService,
-        JwtAuthGuard,
+        TokenAuthGuard,
         ApiAuthGuard,
         { provide: RedisService, useValue: fakeRedis },
         { provide: getRepositoryToken(UserEntity), useValue: userRepo },
@@ -326,7 +328,7 @@ describe('API Contract (e2e)', () => {
         { provide: getDataSourceToken(), useValue: fakeDataSource },
         { provide: APP_PIPE, useClass: AppValidationPipe },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
-        { provide: APP_GUARD, useExisting: JwtAuthGuard },
+        { provide: APP_GUARD, useExisting: TokenAuthGuard },
         { provide: APP_GUARD, useExisting: ApiAuthGuard },
       ],
     }).compile();
@@ -340,7 +342,9 @@ describe('API Contract (e2e)', () => {
     await app.close();
   });
 
-  async function encryptWithServerPublicKey(plainText: string): Promise<string> {
+  async function encryptWithServerPublicKey(
+    plainText: string,
+  ): Promise<string> {
     const keyRes = await request(app.getHttpServer())
       .post('/auth/public-key')
       .expect(200);

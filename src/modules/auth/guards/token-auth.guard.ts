@@ -15,7 +15,7 @@ import type { CurrentUserInfo } from '../auth.types.js';
 import { TokenService } from '../token.service.js';
 
 @Injectable()
-export class JwtAuthGuard implements CanActivate {
+export class TokenAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly tokenService: TokenService,

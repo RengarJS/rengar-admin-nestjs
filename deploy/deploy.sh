@@ -23,7 +23,6 @@ name=rengar-admin-nestjs
 config=/opt/rengar-admin-nestjs/env/.env.prod
 [[ -r $config ]] || { echo "缺少生产配置 $config" >&2; exit 1; }
 for key in DB_HOST DB_DATABASE DB_USERNAME REDIS_HOST; do grep -q "^$key=." "$config"; done
-grep -Eq '^TOKEN_SECRET_KEY=.' "$config"
 for service in mysql8 redis; do
   [[ $(docker inspect -f '{{if index .NetworkSettings.Networks "shared-services"}}{{.State.Running}}{{end}}' "$service") == true ]]
 done
